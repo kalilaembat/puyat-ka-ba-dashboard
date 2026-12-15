@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Puyat Ka Ba? | Screen Time and Sleep</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+// Fallback CDN in case the primary Chart.js host is unavailable.
+if (!window.Chart) {
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.7/chart.umd.min.js"><\/script>');
+}
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--red:#B5121B;--gold:#F2B705;--bg:#f7f7f7;--text:#252525;--muted:#707070}
+body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.container{max-width:1200px;width:92%;margin:auto;padding:25px 0 45px}
+header{background:var(--red);color:white;padding:35px 25px;text-align:center;border-bottom:7px solid var(--gold);border-radius:12px;margin-bottom:25px}
+header h1{font-size:clamp(23px,4vw,36px);margin-bottom:10px;line-height:1.3}
+header p{font-size:15px;opacity:.95}
+.section{margin-bottom:25px}
+.section-title{font-size:21px;color:var(--red);margin-bottom:14px}
+.card,.chart-card{background:white;padding:20px;border-radius:12px;box-shadow:0 2px 10px #0000000d}
+.controls{display:flex;flex-wrap:wrap;gap:15px;align-items:end;justify-content:space-between}
+.control-group,.upload-area{display:flex;flex-direction:column;gap:6px;min-width:170px}
+.upload-area{min-width:230px}
+label{font-size:13px;font-weight:bold;color:var(--muted)}
+select,input[type=file]{padding:11px;border:1px solid #ddd;border-radius:7px;background:white;font-size:14px;width:100%}
+.upload-btn{background:var(--red);color:white;border:0;padding:12px 20px;border-radius:7px;font-weight:bold;cursor:pointer;font-size:14px}
+.upload-btn:hover{background:#8f0e15}
+#status{margin-top:13px;font-size:13px;color:var(--muted)}
+#status.error{color:var(--red);font-weight:bold}
+#status.success{color:#287a36;font-weight:bold}
+.summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.summary-card{background:white;padding:20px;border-radius:12px;border-top:5px solid var(--gold);box-shadow:0 2px 10px #0000000d}
+.summary-card p{color:var(--muted);font-size:13px;margin-bottom:8px}
+.summary-card h2{color:var(--red);font-size:30px;line-height:1.2}
+.summary-card small{color:var(--muted);font-size:12px}
+.chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.chart-card{min-width:0}
+.chart-card h3{font-size:16px;color:var(--red);margin-bottom:15px}
+.chart-container{position:relative;width:100%;height:300px}
+.interpretation{background:#fff9df;border-left:6px solid var(--gold);padding:22px;border-radius:10px}
+.interpretation h3{color:var(--red);margin-bottom:10px}
+.interpretation p{font-size:15px;margin-bottom:10px}
+.disclaimer{color:var(--muted);font-size:12px;margin-top:12px}
+footer{text-align:center;padding:20px;color:var(--muted);font-size:12px}
+@media(max-width:850px){.summary-grid{grid-template-columns:repeat(2,1fr)}.chart-grid{grid-template-columns:1fr}}
+@media(max-width:480px){.container{width:94%}header{padding:25px 15px}.summary-card{padding:14px}.summary-card h2{font-size:24px}.controls{align-items:stretch}.control-group,.upload-area{width:100%}.chart-container{height:270px}}
+</style>
+</head>
+<body>
+<main class="container">
+<header>
+<h1>Puyat Ka Ba?</h1>
+<p>Screen Time and Sleep among Senior High School Students</p>
+<p>Exploring the relationship between screen habits and sleep patterns</p>
+</header>
+
+<section class="section card">
+<h2 class="section-title">Data Controls</h2>
+<div class="controls">
+<div class="upload-area">
+<label for="csvFile">Upload your dataset</label>
+<input type="file" id="csvFile" accept=".csv,text/csv">
+<button class="upload-btn" id="uploadBtn">Load a CSV file</button>
+</div>
+<div class="control-group">
+<label for="gradeFilter">Filter by Grade</label>
+<select id="gradeFilter"><option value="All">All Grades</option></select>
+</div>
+<div class="control-group">
+<label for="strandFilter">Filter by Strand</label>
+<select id="strandFilter"><option value="All">All Strands</option></select>
+</div>
+</div>
+<p id="status">Loading dataset...</p>
+</section>
+
+<section class="section">
+<h2 class="section-title">Study Overview</h2>
+<div class="summary-grid">
+<div class="summary-card"><p>Number of Respondents</p><h2 id="totalRespondents">--</h2><small>Valid responses</small></div>
+<div class="summary-card"><p>Average Screen Time</p><h2 id="averageScreen">--</h2><small>Hours per day</small></div>
+<div class="summary-card"><p>Average Sleep</p><h2 id="averageSleep">--</h2><small>Hours per day</small></div>
+<div class="summary-card"><p>Sleeping Less Than 8 Hours</p><h2 id="lessThanEight">--</h2><small>Percentage of respondents</small></div>
+</div>
+</section>
+
+<section class="section">
+<h2 class="section-title">Data Visualizations</h2>
+<div class="chart-grid">
+<div class="chart-card"><h3>Most Used Applications</h3><div class="chart-container"><canvas id="topAppChart"></canvas></div></div>
+<div class="chart-card"><h3>Distribution of Sleep Hours</h3><div class="chart-container"><canvas id="sleepHistogram"></canvas></div></div>
+<div class="chart-card"><h3 id="correlationTitle">Screen Time vs Sleep Hours</h3><div class="chart-container"><canvas id="scatterChart"></canvas></div></div>
+<div class="chart-card"><h3>Average Restedness by Bedtime</h3><div class="chart-container"><canvas id="bedtimeChart"></canvas></div></div>
+<div class="chart-card"><h3>Respondents per Strand</h3><div class="chart-container"><canvas id="strandChart"></canvas></div></div>
+</div>
+</section>
+
+<section class="section">
+<div class="interpretation">
+<h3>What the Data Says</h3>
+<p id="interpretationText">Upload a dataset to view the automatically generated interpretation.</p>
+<p class="disclaimer">Reminder: Correlation does not prove causation. This dashboard presents descriptive results only.</p>
+</div>
+</section>
+<footer><p>Puyat Ka Ba? | Senior High School Research Dashboard</p><p>School Colors: Red and Gold</p></footer>
+</main>
+
+<script>
+// =====================================================
+// CONFIG SECTION
+// Replace DATA_URL with a published Google Sheets CSV link if needed.
+// Keep data.csv in the same folder as index.html for local project use.
+// =====================================================
+const DATA_URL = "data.csv";
+
+// Global variables store the original and currently filtered data.
+let allData = [];
+let filteredData = [];
+let charts = {};
+
+// Categories are listed in the required display order.
+const bedtimeOrder = ["Before 9 PM","9–10 PM","10–11 PM","11 PM–12 MN","After 12 MN"];
+const strandOrder = ["STEM","ABM","HUMSS","GAS","TVL","Other"];
+const appOrder = ["TikTok","Facebook/Messenger","YouTube","Mobile games","Instagram","Other"];
+const chartColors = ["#B5121B","#F2B705","#D95D39","#E6A4A4","#8C1C24","#F5D76E"];
+
+// Store frequently used page elements.
+const statusElement = document.getElementById("status");
+const fileInput = document.getElementById("csvFile");
+const uploadButton = document.getElementById("uploadBtn");
+const gradeFilter = document.getElementById("gradeFilter");
+const strandFilter = document.getElementById("strandFilter");
+
+// Try to load the CSV automatically when the page opens.
+window.addEventListener("DOMContentLoaded", loadCSVFromURL);
+
+async function loadCSVFromURL() {
+    try {
+        // Request the CSV file from the configured location.
+        const response = await fetch(DATA_URL);
+        if (!response.ok) throw new Error("CSV file could not be found.");
+        const csvText = await response.text();
+
+        // Parse and process the downloaded CSV content.
+        processCSV(csvText);
+        showStatus("Dataset loaded successfully.", "success");
+    } catch (error) {
+        // Directly opening an HTML file may block automatic CSV fetching.
+        showStatus("Automatic loading failed. Click 'Load a CSV file' and select data.csv.", "error");
+    }
+}
+
+// Open the file picker when the upload button is clicked.
+uploadButton.addEventListener("click", () => fileInput.click());
+
+// Read a CSV file selected from the user's computer.
+fileInput.addEventListener("change", event => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    file.text().then(csvText => {
+        processCSV(csvText);
+        if (allData.length) showStatus("CSV file uploaded successfully.", "success");
+    }).catch(() => showStatus("Unable to read the CSV file.", "error"));
+});
+
+// Parse CSV text into rows without relying on header names.
+function processCSV(csvText) {
+    // Small built-in CSV reader: handles quoted fields and commas inside quotes.
+    const rows = [];
+    let row = [], field = "", quoted = false;
+    for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        if (ch === '"') {
+            if (quoted && csvText[i + 1] === '"') { field += '"'; i++; }
+            else quoted = !quoted;
+        } else if (ch === "," && !quoted) {
+            row.push(field); field = "";
+        } else if ((ch === "\n" || ch === "\r") && !quoted) {
+            if (ch === "\r" && csvText[i + 1] === "\n") i++;
+            row.push(field);
+            if (row.some(value => value.trim() !== "")) rows.push(row);
+            row = []; field = "";
+        } else field += ch;
+    }
+    row.push(field);
+    if (row.some(value => value.trim() !== "")) rows.push(row);
+    processRows(rows);
+}
+
+// Read the required columns by their fixed positions.
+function processRows(rows) {
+    allData = [];
+
+    if (!rows || rows.length < 2) {
+        showStatus("The CSV file contains no respondent data.", "error");
+        updateDashboard();
+        return;
+    }
+
+    // Skip the first row because it contains column headers.
+    for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.length < 11) continue;
+
+        // Column positions: Timestamp, Consent, Grade, Strand, Sex,
+        // ScreenHours, SleepHours, Bedtime, TopApp, RestedScore, SleepyDays.
+        const consent = String(row[1] ?? "").trim();
+        const screenHours = Number(String(row[5] ?? "").trim());
+        const sleepHours = Number(String(row[6] ?? "").trim());
+        const restedText = String(row[9] ?? "").trim();
+        const restedScore = restedText === "" ? null : Number(restedText);
+
+        // Keep only respondents whose consent begins with "Yes".
+        if (!consent.toLowerCase().startsWith("yes")) continue;
+
+        // Exclude missing, nonnumeric, or out-of-range screen/sleep values.
+        if (!Number.isFinite(screenHours) || !Number.isFinite(sleepHours) ||
+            screenHours < 0 || screenHours > 24 || sleepHours < 0 || sleepHours > 24) continue;
+
+        // Missing RestedScore is allowed; valid scores must be whole numbers 1–5.
+        const validRested = Number.isInteger(restedScore) && restedScore >= 1 && restedScore <= 5;
+
+        // Save the cleaned respondent using clear internal property names.
+        allData.push({
+            timestamp: row[0],
+            grade: String(row[2] ?? "").trim(),
+            strand: String(row[3] ?? "").trim(),
+            sex: String(row[4] ?? "").trim(),
+            screenHours,
+            sleepHours,
+            bedtime: String(row[7] ?? "").trim(),
+            topApp: String(row[8] ?? "").trim(),
+            restedScore: validRested ? restedScore : null,
+            sleepyDays: String(row[10] ?? "").trim()
+        });
+    }
+
+    // Rebuild the dropdown choices and refresh the dashboard.
+    populateFilters();
+    updateDashboard();
+}
+
+// Display a friendly loading, success, or error message.
+function showStatus(message, type) {
+    statusElement.textContent = message;
+    statusElement.className = type || "";
+}
+
+// Create Grade and Strand dropdown options from the loaded dataset.
+function populateFilters() {
+    const grades = [...new Set(allData.map(item => item.grade).filter(Boolean))].sort();
+    const strands = [...new Set(allData.map(item => item.strand).filter(Boolean))];
+
+    gradeFilter.innerHTML = '<option value="All">All Grades</option>';
+    grades.forEach(grade => {
+        const option = document.createElement("option");
+        option.value = grade;
+        option.textContent = grade;
+        gradeFilter.appendChild(option);
+    });
+
+    strandFilter.innerHTML = '<option value="All">All Strands</option>';
+    const orderedStrands = [
+        ...strandOrder.filter(strand => strands.includes(strand)),
+        ...strands.filter(strand => !strandOrder.includes(strand)).sort()
+    ];
+    orderedStrands.forEach(strand => {
+        const option = document.createElement("option");
+        option.value = strand;
+        option.textContent = strand;
+        strandFilter.appendChild(option);
+    });
+}
+
+// Refresh all dashboard elements when either filter changes.
+gradeFilter.addEventListener("change", updateDashboard);
+strandFilter.addEventListener("change", updateDashboard);
+
+// Keep rows matching both selected filters.
+function applyFilters() {
+    const selectedGrade = gradeFilter.value;
+    const selectedStrand = strandFilter.value;
+    filteredData = allData.filter(item =>
+        (selectedGrade === "All" || item.grade === selectedGrade) &&
+        (selectedStrand === "All" || item.strand === selectedStrand)
+    );
+}
+
+// Calculate the arithmetic mean of valid numbers.
+function getMean(values) {
+    const valid = values.filter(Number.isFinite);
+    return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+}
+
+// Calculate Pearson's r from paired screen-time and sleep observations.
+function getCorrelation(data) {
+    const pairs = data.filter(item => Number.isFinite(item.screenHours) && Number.isFinite(item.sleepHours));
+    if (pairs.length < 2) return null;
+
+    const meanX = getMean(pairs.map(item => item.screenHours));
+    const meanY = getMean(pairs.map(item => item.sleepHours));
+    let numerator = 0, sumX = 0, sumY = 0;
+
+    pairs.forEach(item => {
+        const dx = item.screenHours - meanX;
+        const dy = item.sleepHours - meanY;
+        numerator += dx * dy;
+        sumX += dx * dx;
+        sumY += dy * dy;
+    });
+
+    return sumX === 0 || sumY === 0 ? null : numerator / Math.sqrt(sumX * sumY);
+}
+
+// Format a number to two decimal places.
+function formatNumber(value) {
+    return value === null || !Number.isFinite(value) ? "N/A" : value.toFixed(2);
+}
+
+// Count the number of rows matching a category.
+function countCategory(data, key, category) {
+    return data.filter(item => item[key] === category).length;
+}
+
+// Update the cards, charts, and interpretation together.
+function updateDashboard() {
+    applyFilters();
+    updateSummaryCards();
+    updateTopAppChart();
+    updateSleepHistogram();
+    updateScatterChart();
+    updateBedtimeChart();
+    updateStrandChart();
+    updateInterpretation();
+}
+
+// Calculate and display the four summary values.
+function updateSummaryCards() {
+    const total = filteredData.length;
+    const averageScreen = getMean(filteredData.map(item => item.screenHours));
+    const averageSleep = getMean(filteredData.map(item => item.sleepHours));
+    const lessThanEight = filteredData.filter(item => item.sleepHours < 8).length;
+    const percentage = total ? lessThanEight / total * 100 : null;
+
+    document.getElementById("totalRespondents").textContent = total;
+    document.getElementById("averageScreen").textContent = formatNumber(averageScreen);
+    document.getElementById("averageSleep").textContent = formatNumber(averageSleep);
+    document.getElementById("lessThanEight").textContent =
+        percentage === null ? "N/A" : percentage.toFixed(1) + "%";
+}
+
+// Destroy an old chart before drawing its replacement.
+function replaceChart(chartName, canvasId, config) {
+    if (!window.Chart) {
+        showStatus("The chart library could not load. Check your internet connection, then refresh this page.", "error");
+        return;
+    }
+    if (charts[chartName]) charts[chartName].destroy();
+    charts[chartName] = new Chart(document.getElementById(canvasId), config);
+}
+
+// Shared responsive chart options.
+function commonOptions() {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {legend: {position: "bottom"}}
+    };
+}
+
+// Bar chart: number of students per TopApp category.
+function updateTopAppChart() {
+    const extraApps = [...new Set(filteredData.map(item => item.topApp))]
+        .filter(app => app && !appOrder.includes(app));
+    const labels = [...appOrder, ...extraApps];
+    const values = labels.map(app => countCategory(filteredData, "topApp", app));
+
+    replaceChart("topApp", "topAppChart", {
+        type: "bar",
+        data: {labels, datasets: [{
+            label: "Number of Students",
+            data: values,
+            backgroundColor: chartColors,
+            borderRadius: 5
+        }]},
+        options: {
+            ...commonOptions(),
+            plugins: {legend: {display: false}},
+            scales: {y: {beginAtZero: true, ticks: {precision: 0},
+                title: {display: true, text: "Number of Students"}}}
+        }
+    });
+}
+
+// Histogram: group SleepHours into one-hour bins.
+function updateSleepHistogram() {
+    const labels = [];
+    const values = [];
+
+    for (let hour = 0; hour < 24; hour++) {
+        labels.push(hour + "–" + (hour + 1));
+        values.push(filteredData.filter(item =>
+            item.sleepHours >= hour && item.sleepHours < hour + 1
+        ).length);
+    }
+
+    replaceChart("sleep", "sleepHistogram", {
+        type: "bar",
+        data: {labels, datasets: [{
+            label: "Number of Students",
+            data: values,
+            backgroundColor: "#F2B705",
+            borderColor: "#B5121B",
+            borderWidth: 1,
+            barPercentage: 1,
+            categoryPercentage: 1
+        }]},
+        options: {
+            ...commonOptions(),
+            plugins: {legend: {display: false}},
+            scales: {
+                x: {title: {display: true, text: "Sleep Hours (1-hour bins)"}},
+                y: {beginAtZero: true, ticks: {precision: 0},
+                    title: {display: true, text: "Number of Students"}}
+            }
+        }
+    });
+}
+
+// Scatter plot: ScreenHours on X and SleepHours on Y.
+function updateScatterChart() {
+    const correlation = getCorrelation(filteredData);
+    document.getElementById("correlationTitle").textContent =
+        "Screen Time vs Sleep Hours (r = " +
+        (correlation === null ? "N/A" : correlation.toFixed(3)) + ")";
+
+    const points = filteredData.map(item => ({x: item.screenHours, y: item.sleepHours}));
+
+    replaceChart("scatter", "scatterChart", {
+        type: "scatter",
+        data: {datasets: [{
+            label: "Students",
+            data: points,
+            backgroundColor: "#B5121B",
+            borderColor: "#B5121B",
+            pointRadius: 6
+        }]},
+        options: {
+            ...commonOptions(),
+            scales: {
+                x: {title: {display: true, text: "Screen Hours"}, min: 0, max: 24},
+                y: {title: {display: true, text: "Sleep Hours"}, min: 0, max: 24}
+            }
+        }
+    });
+}
+
+// Bar chart: average RestedScore for each bedtime category.
+function updateBedtimeChart() {
+    const averages = bedtimeOrder.map(bedtime => {
+        const matching = filteredData.filter(item =>
+            item.bedtime === bedtime && Number.isFinite(item.restedScore)
+        );
+        return getMean(matching.map(item => item.restedScore));
+    });
+
+    replaceChart("bedtime", "bedtimeChart", {
+        type: "bar",
+        data: {labels: bedtimeOrder, datasets: [{
+            label: "Average Restedness Score",
+            data: averages,
+            backgroundColor: "#B5121B",
+            borderRadius: 5
+        }]},
+        options: {
+            ...commonOptions(),
+            plugins: {legend: {display: false}},
+            scales: {y: {beginAtZero: true, min: 0, max: 5,
+                title: {display: true, text: "Average Restedness (1–5)"}}}
+        }
+    });
+}
+
+// Doughnut chart: respondents per Strand.
+function updateStrandChart() {
+    const extraStrands = [...new Set(filteredData.map(item => item.strand))]
+        .filter(strand => strand && !strandOrder.includes(strand));
+    const labels = [...strandOrder, ...extraStrands];
+    const values = labels.map(strand => countCategory(filteredData, "strand", strand));
+
+    replaceChart("strand", "strandChart", {
+        type: "doughnut",
+        data: {labels, datasets: [{
+            label: "Respondents",
+            data: values,
+            backgroundColor: chartColors,
+            borderWidth: 2,
+            borderColor: "#ffffff"
+        }]},
+        options: {...commonOptions(), cutout: "60%"}
+    });
+}
+
+// Write a short interpretation using the currently filtered values.
+function updateInterpretation() {
+    const total = filteredData.length;
+    const output = document.getElementById("interpretationText");
+
+    if (total === 0) {
+        output.textContent = "No respondents match the selected filters. Please choose another Grade or Strand.";
+        return;
+    }
+
+    const avgScreen = getMean(filteredData.map(item => item.screenHours));
+    const avgSleep = getMean(filteredData.map(item => item.sleepHours));
+    const lessThanEight = filteredData.filter(item => item.sleepHours < 8).length;
+    const percentage = lessThanEight / total * 100;
+    const correlation = getCorrelation(filteredData);
+
+    let strength = "not calculable";
+    if (correlation !== null) {
+        const magnitude = Math.abs(correlation);
+        strength = magnitude < 0.20 ? "very weak" :
+            magnitude < 0.40 ? "weak" :
+            magnitude < 0.60 ? "moderate" :
+            magnitude < 0.80 ? "strong" : "very strong";
+        strength += correlation < 0 ? " negative" :
+            correlation > 0 ? " positive" : " (no linear direction)";
+    }
+
+    const direction = correlation === null ? "" :
+        correlation < 0 ? " More screen time tends to go with fewer sleep hours." :
+        correlation > 0 ? " More screen time tends to go with more sleep hours." :
+        " There is no linear relationship in this filtered group.";
+
+    const sentence1 = "Among " + total + " respondents, average daily screen time is " +
+        formatNumber(avgScreen) + " hours and average sleep duration is " +
+        formatNumber(avgSleep) + " hours.";
+    const sentence2 = percentage.toFixed(1) +
+        "% sleep less than 8 hours. The screen-time and sleep relationship is " +
+        strength + "." + direction;
+    const sentence3 = "Correlation does not prove causation, and these results describe a fictional practice dataset, not real students.";
+
+    output.textContent = sentence1 + " " + sentence2 + " " + sentence3;
+}
+</script>
+</body>
+</html>
